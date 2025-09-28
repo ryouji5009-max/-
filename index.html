@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>セルディレクション・ラーニングタイマー</title>
+    <!-- ⬇️ ウェブアプリ化のための追加設定 (iPad/iOS用) ⬇️ -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <!-- ⬆️ ウェブアプリ化のための追加設定 (iPad/iOS用) ⬆️ -->
+    <!-- 外部CSSの読み込みを削除し、必要なスタイルをすべて内部に記述しました -->
+    <style>
+        /* フォント設定と基本スタイル */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;800&family=Noto+Sans+JP:wght@700&display=swap');
+        
+        :root {
+            /* フェーズカラー */
+            --color-goal: #3b82f6; /* Blue for Goal (目標) */
+            --color-execute: #10b981; /* Green for Execute (実行) */
+            --color-review: #f59e0b; /* Amber for Review (振り返り) */
+        }
+        
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            transition: background-color 0.5s ease;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-color: #f7f9fb; /* 明るい背景 */
+            margin: 0;
+            padding: 0;
+        }
+
+        /* メインのタイマー表示のフォントサイズと影 */
+        #timer-display {
+            font-size: 8rem;
+            text-shadow: 4px 4px 8px rgba(0, 0, 0, 0.2);
+            font-weight: 700;
+            line-height: 1;
+            transition: color 0.5s ease;
+        }
+
+        /* アニメーションとトランジション */
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .animate-pulse { animation: pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        .transition-colors { transition: color 0.5s ease; }
+        .transition-all { transition: all 0.3s ease; }
+        .duration-300 { transition-duration: 300ms; }
+        .duration-500 { transition-duration: 500ms; }
+        .shadow-xl { box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04); }
+        .shadow-2xl { box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); }
+        .opacity-75 { opacity: 0.75; }
+        .disabled\:opacity-50:disabled { opacity: 0.5; }
+        .active\:scale-95:active { transform: scale(0.95); }
+        .hover\:scale-105:hover { transform: scale(1.05); }
+
+        /* レイアウトとコンテナ */
+        .w-full { width: 100%; }
+        .max-w-5xl { max-width: 64rem; }
+        .p-4 { padding: 1rem; }
+        .p-6 { padding: 1.5rem; }
+        .p-8 { padding: 2rem; }
+        .p-12 { padding: 3rem; }
+        .space-y-6 > * + *, .space-y-8 > * + * { margin-top: 1.5rem; }
+        .space-x-2 > * + * { margin-left: 0.5rem; }
+        .space-x-4 > * + * { margin-left: 1rem; }
+        .gap-4 { gap: 1rem; }
+        .gap-6 { gap: 1.5rem; }
+        .rounded-2xl { border-radius: 1rem; }
+        .rounded-3xl { border-radius: 1.5rem; }
+        .rounded-full { border-radius: 9999px; }
+        .rounded-xl { border-radius: 0.75rem; }
+        .rounded-lg { border-radius: 0.5rem; }
+
+        /* FLEX / GRID */
+        .flex { display: flex; }
+        .flex-wrap { flex-wrap: wrap; }
+        .flex-col { flex-direction: column; }
+        .items-center { align-items: center; }
+        .items-end { align-items: flex-end; }
+        .justify-center { justify-content: center; }
+        .text-center { text-align: center; }
+        .grid { display: grid; }
+        .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+        .col-span-3 { grid-column: span 3 / span 3; }
+        .block { display: block; }
+        .hidden { display: none; }
+        
+        /* タイポグラフィと色 */
+        .text-gray-900 { color: #111827; }
+        /* タイマービューの基本文字色は暗い色に変更 */
+        .text-gray-800 { color: #1f2937; } 
+        .bg-white { background-color: white; }
+        .text-white { color: white; }
+        .text-gray-700 { color: #374151; }
+        /* 全体残り時間は少し目立たせる */
+        .text-gray-600 { color: #4b5563; }
+        .text-red-600 { color: #dc2626; }
+        .text-red-500 { color: #ef4444; }
+        .text-red-400 { color: #f87171; }
+        .bg-red-600 { background-color: #dc2626; }
+        .hover\:bg-red-700:hover { background-color: #b91c1c; }
+        .bg-blue-500 { background-color: #3b82f6; }
+        .hover\:bg-blue-600:hover { background-color: #2563eb; }
+        .bg-green-600 { background-color: #059669; }
+        .hover\:bg-green-700:hover { background-color: #047857; }
+        .bg-gray-500 { background-color: #6b7280; }
+        .hover\:bg-gray-600:hover { background-color: #4b5563; }
+        .bg-gray-100 { background-color: #f3f4f6; }
+        .bg-gray-50 { background-color: #f9fafb; }
+        .bg-green-50 { background-color: #ecfdf5; }
+        .text-green-700 { color: #047857; }
+        .text-green-800 { color: #065f46; }
+        .text-yellow-300 { color: #fcd34d; }
+        .border { border-width: 1px; border-color: #d1d5db; }
+        .border-b { border-bottom-width: 1px; }
+        .border-gray-300 { border-color: #d1d5db; }
+        .border-green-200 { border-color: #a7f3d0; }
+        .pb-2 { padding-bottom: 0.5rem; }
+        .pt-2 { padding-top: 0.5rem; }
+        .pt-4 { padding-top: 1rem; }
+        .py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+        .py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+        .px-6 { padding-left: 1.5rem; padding-right: 1.5rem; }
+        .px-8 { padding-left: 2rem; padding-right: 2rem; }
+        .px-12 { padding-left: 3rem; padding-right: 3rem; }
+        .mb-1 { margin-bottom: 0.25rem; }
+        .mb-2 { margin-bottom: 0.5rem; }
+        .mb-6 { margin-bottom: 1.5rem; }
+        .mt-4 { margin-top: 1rem; }
+        .mt-8 { margin-top: 2rem; }
+        .w-20 { width: 5rem; }
+        .font-bold { font-weight: 700; }
+        .font-semibold { font-weight: 600; }
+        .font-medium { font-weight: 500; }
+        .font-extrabold { font-weight: 800; }
+        .text-lg { font-size: 1.125rem; }
+        .text-xl { font-size: 1.25rem; }
+        .text-2xl { font-size: 1.5rem; }
+        .text-3xl { font-size: 1.875rem; }
+        .text-4xl { font-size: 2.25rem; }
+        .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+        .tracking-wider { letter-spacing: 0.05em; }
+
+        /* input focus style */
+        input:focus {
+            outline: none;
+            border-color: #3b82f6; /* focus:border-blue-500 */
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.5); /* focus:ring-blue-500 equivalent */
+        }
+        #time-goal:focus, #time-review:focus {
+            border-color: #10b981; /* focus:border-green-500 */
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.5); /* focus:ring-green-500 equivalent */
+        }
+
+        /* モバイルでの調整 (md: breakpoint equivalent, 768px) */
+        @media (min-width: 768px) {
+            .md\:p-8 { padding: 2rem; }
+            .md\:p-12 { padding: 3rem; }
+            .md\:text-3xl { font-size: 1.875rem; }
+            .md\:text-4xl { font-size: 2.25rem; }
+            .md\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
+        
+        @media (max-width: 768px) {
+            #timer-display {
+                font-size: 4.5rem;
+            }
+            #current-phase-display {
+                font-size: 2rem;
+            }
+            .main-button {
+                padding: 1rem 2rem;
+                font-size: 1.5rem;
+            }
+        }
+    </style>
+</head>
+<body class="transition-colors duration-500" id="app-body">
+    <!-- メインコンテナ -->
+    <div class="w-full max-w-5xl p-4 md:p-8 space-y-8">
+
+        <!-- 設定パネル (初期表示) -->
+        <div id="settings-panel" class="bg-white p-6 md:p-8 rounded-2xl shadow-xl transition-all duration-300">
+            <h2 class="text-2xl md:text-3xl font-bold text-gray-800 mb-6 border-b pb-2">授業時間と区切り設定</h2>
+
+            <!-- 全体時間設定 -->
+            <div class="mb-6">
+                <label class="block text-lg font-medium text-gray-700 mb-2">① 全体授業時間 (分)</label>
+                <div class="flex flex-wrap gap-4 items-center">
+                    <button id="preset-45" class="preset-btn bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-6 rounded-xl transition shadow-md active:scale-95">
+                        45分授業
+                    </button>
+                    <button id="preset-90" class="preset-btn bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-6 rounded-xl transition shadow-md active:scale-95">
+                        90分授業
+                    </button>
+                    
+                    <div class="flex items-center space-x-2 bg-gray-100 p-2 rounded-xl border border-gray-300">
+                        <span class="text-gray-600">カスタム:</span>
+                        <input type="number" id="custom-total-time" min="10" max="180" value="45" class="w-20 text-center text-xl font-bold p-1 rounded-lg border focus:ring-blue-500 focus:border-blue-500">
+                        <span class="text-gray-600">分</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 区切り時間設定 -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 bg-gray-50 p-4 rounded-xl border">
+                <div class="col-span-3 text-xl font-semibold text-gray-800 mb-2">② 各フェーズの時間設定 (合計が全体時間を超えないように)</div>
+
+                <!-- 目標確認・決定の時間 -->
+                <div class="setting-item">
+                    <label class="block text-md font-medium text-gray-700 mb-1">目標確認・決定 (分)</label>
+                    <input type="number" id="time-goal" min="1" max="60" value="3" class="w-full text-center text-xl font-bold p-2 rounded-lg border border-gray-300 focus:ring-green-500 focus:border-green-500">
+                </div>
+
+                <!-- 振り返りタイム -->
+                <div class="setting-item">
+                    <label class="block text-md font-medium text-gray-700 mb-1">振り返りタイム (分)</label>
+                    <input type="number" id="time-review" min="1" max="60" value="7" class="w-full text-center text-xl font-bold p-2 rounded-lg border border-gray-300 focus:ring-green-500 focus:border-green-500">
+                </div>
+
+                <!-- 実行タイム (自動計算) -->
+                <div class="setting-item bg-green-50 p-3 rounded-lg border border-green-200">
+                    <label class="block text-md font-medium text-green-800 mb-1">実行タイム (自動計算)</label>
+                    <div id="time-execute-display" class="w-full text-center text-2xl font-extrabold text-green-700 p-1">35分</div>
+                </div>
+            </div>
+
+            <!-- エラーメッセージ -->
+            <div id="error-message" class="mt-4 text-red-600 font-bold hidden">
+                エラー: 目標と振り返りの合計時間が、全体授業時間を超えています。時間を短縮してください。
+            </div>
+
+            <!-- 設定完了ボタン -->
+            <div class="mt-8 text-center">
+                <button id="apply-settings-btn" class="bg-green-600 hover:bg-green-700 text-white font-extrabold py-3 px-12 rounded-full text-2xl shadow-lg transition transform hover:scale-105 active:scale-95">
+                    設定を確定してタイマーへ
+                </button>
+            </div>
+        </div>
+
+        <!-- タイマー実行画面 (初期非表示) -->
+        <!-- デザイン変更: bg-gray-900 (黒) から bg-white (白) に変更し、text-gray-800 (濃い灰色) を基本色としました -->
+        <div id="timer-view" class="hidden text-center transition-all duration-300 bg-white text-gray-800 p-6 md:p-12 rounded-3xl shadow-2xl space-y-6">
+            
+            <!-- フェーズ名表示 -->
+            <div id="current-phase-display" class="text-3xl md:text-4xl font-extrabold tracking-wider pt-2" style="color: var(--color-goal);">
+                タイマー設定中...
+            </div>
+
+            <!-- 残り時間表示 -->
+            <div class="flex justify-center items-end space-x-4">
+                <!-- フェーズ残り時間 (最も大きく表示) -->
+                <div id="timer-display" class="font-mono transition-colors duration-500" style="color: var(--color-goal);">
+                    00:00
+                </div>
+                <!-- 全体残り時間 (小さく表示) -->
+                <div class="text-xl md:text-3xl text-gray-600 pb-2">
+                    <span class="font-medium">全体残り:</span>
+                    <span id="total-remaining-display" class="font-mono font-bold">00:00</span>
+                </div>
+            </div>
+            
+            <!-- 操作ボタン -->
+            <div class="flex justify-center flex-wrap gap-4 pt-4">
+                <button id="start-pause-btn" class="main-button bg-green-600 hover:bg-green-700 text-white py-3 px-8 rounded-xl shadow-lg transition active:scale-95 disabled:opacity-50" disabled>
+                    <span id="start-pause-text">開始</span>
+                </button>
+                <button id="reset-btn" class="main-button bg-red-600 hover:bg-red-700 text-white py-3 px-8 rounded-xl shadow-lg transition active:scale-95 disabled:opacity-50" disabled>
+                    リセット
+                </button>
+                <button id="back-to-settings-btn" class="main-button bg-gray-500 hover:bg-gray-600 text-white py-3 px-8 rounded-xl shadow-lg transition active:scale-95">
+                    設定に戻る
+                </button>
+            </div>
+
+            <!-- 終了メッセージ (初期非表示) -->
+            <div id="finished-message" class="text-4xl font-extrabold text-red-600 mt-4 hidden">
+                授業時間終了！お疲れ様でした！
+            </div>
+
+            <!-- 次のフェーズ通知エリア (一時的に表示) -->
+            <div id="phase-alert" class="text-3xl font-extrabold text-white mt-4 hidden">
+                次のフェーズへ切り替わります！
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // DOM要素の取得
+        const appBody = document.getElementById('app-body');
+        const settingsPanel = document.getElementById('settings-panel');
+        const timerView = document.getElementById('timer-view');
+        const timerDisplay = document.getElementById('timer-display');
+        const totalRemainingDisplay = document.getElementById('total-remaining-display');
+        const currentPhaseDisplay = document.getElementById('current-phase-display');
+        const startPauseBtn = document.getElementById('start-pause-btn');
+        const startPauseText = document.getElementById('start-pause-text');
+        const resetBtn = document.getElementById('reset-btn');
+        const applySettingsBtn = document.getElementById('apply-settings-btn');
+        const backToSettingsBtn = document.getElementById('back-to-settings-btn');
+        const customTotalTimeInput = document.getElementById('custom-total-time');
+        const timeGoalInput = document.getElementById('time-goal');
+        const timeReviewInput = document.getElementById('time-review');
+        const timeExecuteDisplay = document.getElementById('time-execute-display');
+        const errorMessage = document.getElementById('error-message');
+        const finishedMessage = document.getElementById('finished-message');
+        const phaseAlert = document.getElementById('phase-alert');
+        const preset45 = document.getElementById('preset-45');
+        const preset90 = document.getElementById('preset-90');
+
+        // 定数と状態管理
+        let totalTimeMinutes = 45; // 全体授業時間 (分)
+        let phaseTimes = {}; // 目標, 実行, 振り返りの時間（秒）を格納
+        let phases = []; // フェーズ構成の配列
+        
+        let intervalId = null;
+        let isRunning = false;
+        let isSetup = false;
+        
+        let remainingTotalTimeSec = 0; // 授業全体の残り時間（秒）
+        let remainingPhaseTimeSec = 0; // 現在フェーズの残り時間（秒）
+        let currentPhaseIndex = 0; // 現在のフェーズインデックス
+
+        const PHASE_COLORS = {
+            '目標確認・決定の時間': 'var(--color-goal)',
+            '実行タイム': 'var(--color-execute)',
+            '振り返りタイム': 'var(--color-review)'
+        };
+
+        // ========== ユーティリティ関数 ==========
+
+        /**
+         * 秒数を 'MM:SS' 形式の文字列にフォーマットする
+         * @param {number} totalSeconds - 秒数
+         * @returns {string} - 'MM:SS'形式の文字列
+         */
+        function formatTime(totalSeconds) {
+            const minutes = Math.floor(Math.max(0, totalSeconds) / 60);
+            const seconds = Math.max(0, totalSeconds) % 60;
+            return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+        }
+        
+        /**
+         * F-3.2.2: 短く聞き取りやすい音で通知。フェーズによって音色を変える。
+         * @param {string} phase - 現在のフェーズ名 ('目標確認・決定の時間', '実行タイム', '振り返りタイム', '終了')
+         */
+        function playBeep(phase) {
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContext) {
+                    console.error('AudioContext not supported');
+                    return;
+                }
+                
+                const audioCtx = new AudioContext();
+                const oscillator = audioCtx.createOscillator();
+                const gainNode = audioCtx.createGain();
+
+                oscillator.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+
+                let freq = 440; // 実行タイム (標準)
+
+                if (phase === '目標確認・決定の時間') {
+                    freq = 660; // Goal: 高めの音
+                } else if (phase === '振り返りタイム') {
+                    freq = 880; // Review: さらに高めの音
+                } else if (phase === '終了') {
+                    freq = 220; // Finished: 低めの音
+                }
+
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gainNode.gain.setValueAtTime(1, audioCtx.currentTime);
+
+                oscillator.start();
+                
+                // 0.2秒後に音量をゼロにして停止
+                gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
+                oscillator.stop(audioCtx.currentTime + 0.2);
+            } catch (e) {
+                console.error('Audio playback failed:', e);
+            }
+        }
+
+        // ========== 設定・UI更新ロジック ==========
+        
+        /**
+         * 実行タイムを計算し、表示を更新する
+         */
+        function updateExecuteTimeDisplay() {
+            const total = parseInt(customTotalTimeInput.value);
+            const goal = parseInt(timeGoalInput.value);
+            const review = parseInt(timeReviewInput.value);
+            
+            if (isNaN(total) || isNaN(goal) || isNaN(review)) {
+                timeExecuteDisplay.textContent = '計算不可';
+                return;
+            }
+
+            const totalPhasesTime = goal + review;
+            const executeTime = total - totalPhasesTime;
+
+            if (executeTime < 1) {
+                // エラー状態
+                errorMessage.classList.remove('hidden');
+                timeExecuteDisplay.textContent = '超過';
+                applySettingsBtn.disabled = true;
+                applySettingsBtn.classList.remove('bg-green-600', 'hover:bg-green-700');
+                applySettingsBtn.classList.add('bg-gray-400');
+            } else {
+                // 正常状態
+                errorMessage.classList.add('hidden');
+                timeExecuteDisplay.textContent = `${executeTime}分`;
+                applySettingsBtn.disabled = false;
+                applySettingsBtn.classList.add('bg-green-600', 'hover:bg-green-700');
+                applySettingsBtn.classList.remove('bg-gray-400');
+            }
+        }
+
+        /**
+         * プリセットボタンの処理
+         * @param {number} time - 全体時間（分）
+         */
+        function setPreset(time) {
+            customTotalTimeInput.value = time;
+            timeGoalInput.value = 3;
+            timeReviewInput.value = 7;
+            updateExecuteTimeDisplay();
+        }
+
+        /**
+         * 設定値からタイマーの初期状態を構築する
+         */
+        function initializeTimer() {
+            totalTimeMinutes = parseInt(customTotalTimeInput.value);
+            const timeGoal = parseInt(timeGoalInput.value);
+            const timeReview = parseInt(timeReviewInput.value);
+            const timeExecute = totalTimeMinutes - timeGoal - timeReview;
+
+            if (timeExecute < 1) {
+                // エラー状態で確定ボタンを押した場合の安全策
+                console.error("時間設定が不正です。");
+                return;
+            }
+
+            // フェーズ構成の作成
+            phases = [
+                { name: '目標確認・決定の時間', duration: timeGoal * 60 },
+                { name: '実行タイム', duration: timeExecute * 60 },
+                { name: '振り返りタイム', duration: timeReview * 60 }
+            ];
+
+            // 状態の初期化
+            currentPhaseIndex = 0;
+            remainingTotalTimeSec = totalTimeMinutes * 60;
+            remainingPhaseTimeSec = phases[currentPhaseIndex].duration;
+            isRunning = false;
+            isSetup = true;
+
+            // UIの初期表示
+            updateTimerDisplay();
+            finishedMessage.classList.add('hidden');
+            phaseAlert.classList.add('hidden');
+            
+            // 背景色を明るいテーマのデフォルトに戻す
+            timerView.style.backgroundColor = 'white'; 
+            timerView.classList.remove('text-white');
+            timerView.classList.add('text-gray-800');
+            
+            // 操作ボタンの初期状態
+            startPauseBtn.disabled = false;
+            resetBtn.disabled = true;
+            startPauseText.textContent = '開始';
+
+            // 設定パネルを非表示、タイマービューを表示
+            settingsPanel.classList.add('hidden');
+            timerView.classList.remove('hidden');
+        }
+
+        /**
+         * タイマーの表示を更新する
+         */
+        function updateTimerDisplay() {
+            // フェーズ残り時間表示 (F-3.3.3)
+            timerDisplay.textContent = formatTime(remainingPhaseTimeSec);
+            // 全体残り時間表示 (F-3.3.2)
+            totalRemainingDisplay.textContent = formatTime(remainingTotalTimeSec);
+
+            if (currentPhaseIndex < phases.length) {
+                // 現在のフェーズ名を表示 (F-3.3.3)
+                const currentPhase = phases[currentPhaseIndex];
+                currentPhaseDisplay.textContent = currentPhase.name;
+                
+                // F-3.2.3: 画面色のヒント (メイン表示の文字色)
+                const color = PHASE_COLORS[currentPhase.name] || 'var(--color-goal)';
+                timerDisplay.style.color = color;
+                currentPhaseDisplay.style.color = color;
+
+                // 残り10秒で点滅/注意色に変更
+                if (remainingPhaseTimeSec <= 10 && remainingPhaseTimeSec > 0) {
+                    timerDisplay.classList.add('text-red-500', 'animate-pulse');
+                } else {
+                    timerDisplay.classList.remove('text-red-500', 'animate-pulse');
+                }
+            } else if (remainingTotalTimeSec <= 0) {
+                // 全て終了
+                currentPhaseDisplay.textContent = '終了';
+                timerDisplay.textContent = '00:00';
+                timerDisplay.style.color = '#dc2626'; // Red-600
+            }
+        }
+        
+        /**
+         * フェーズ切り替え時の通知と状態更新
+         * @param {string} nextPhaseName - 次のフェーズ名
+         */
+        function notifyPhaseChange(nextPhaseName) {
+            // 変更: フェーズ名を渡して音を鳴らす
+            playBeep(nextPhaseName); 
+
+            // 画面通知 (F-3.2.3)
+            phaseAlert.textContent = nextPhaseName !== '終了' ? `次のフェーズ: ${nextPhaseName} に切り替わります！` : '授業時間終了！';
+            phaseAlert.classList.remove('hidden');
+            
+            // 警告時の視覚効果: 背景を赤くし、文字を白くする (明るいテーマでの警告)
+            timerView.style.backgroundColor = '#ef4444'; // Red-500
+            timerView.classList.remove('text-gray-800');
+            timerView.classList.add('text-white');
+            
+            // 2秒後に通知を非表示にして通常状態に戻す
+            setTimeout(() => {
+                phaseAlert.classList.add('hidden');
+                timerView.style.backgroundColor = 'white'; // 元の白背景に戻す
+                timerView.classList.remove('text-white');
+                timerView.classList.add('text-gray-800');
+            }, 2000);
+        }
+
+        // ========== タイマー制御ロジック ==========
+
+        /**
+         * 1秒ごとに実行されるタイマーのコアロジック
+         */
+        function tick() {
+            if (!isRunning || remainingTotalTimeSec <= 0) {
+                // 全体授業時間終了
+                clearInterval(intervalId);
+                isRunning = false;
+                startPauseText.textContent = '終了';
+                startPauseBtn.disabled = true;
+                resetBtn.disabled = false;
+                finishedMessage.classList.remove('hidden');
+                updateTimerDisplay();
+                // 終了の音と通知
+                notifyPhaseChange('終了');
+                return;
+            }
+
+            remainingTotalTimeSec--;
+            remainingPhaseTimeSec--;
+
+            if (remainingPhaseTimeSec < 0) {
+                // フェーズ終了
+                currentPhaseIndex++;
+
+                if (currentPhaseIndex < phases.length) {
+                    // 次のフェーズへ移行
+                    remainingPhaseTimeSec = phases[currentPhaseIndex].duration;
+                    
+                    // ただし、残り全体時間が次のフェーズ時間より短い場合は調整
+                    if (remainingPhaseTimeSec > remainingTotalTimeSec) {
+                        remainingPhaseTimeSec = remainingTotalTimeSec;
+                    }
+
+                    // 通知
+                    notifyPhaseChange(phases[currentPhaseIndex].name);
+
+                } else {
+                    // 最終フェーズ（振り返り）が終了し、全体残り時間はまだ残っている（稀なケース）
+                    // この場合はタイマーを終了させる
+                    remainingTotalTimeSec = 0;
+                    updateTimerDisplay();
+                    tick(); // 終了処理を再実行
+                    return;
+                }
+            }
+
+            updateTimerDisplay();
+        }
+
+        /**
+         * タイマーの開始/一時停止
+         */
+        function toggleTimer() {
+            if (!isSetup) return;
+
+            if (isRunning) {
+                // 一時停止 (PAUSE/STOP)
+                clearInterval(intervalId);
+                isRunning = false;
+                startPauseText.textContent = '再開';
+                timerView.classList.add('opacity-75'); // 停止中であることを視覚的に示す
+            } else {
+                // 開始 (START)
+                isRunning = true;
+                intervalId = setInterval(tick, 1000);
+                startPauseText.textContent = '一時停止';
+                resetBtn.disabled = false;
+                timerView.classList.remove('opacity-75');
+            }
+        }
+
+        /**
+         * タイマーのリセット
+         */
+        function resetTimer() {
+            // F-3.2.1: リセット
+            clearInterval(intervalId);
+            isRunning = false;
+            isSetup = false;
+            
+            // UIを初期状態に戻す
+            settingsPanel.classList.remove('hidden');
+            timerView.classList.add('hidden');
+            timerView.classList.remove('opacity-75');
+            startPauseBtn.disabled = true;
+            resetBtn.disabled = true;
+            startPauseText.textContent = '開始';
+            finishedMessage.classList.add('hidden');
+
+            // 状態をリセット (初期設定値はそのまま)
+            updateExecuteTimeDisplay();
+        }
+
+        // ========== イベントリスナーの登録 ==========
+
+        // プリセットボタン
+        preset45.addEventListener('click', () => setPreset(45));
+        preset90.addEventListener('click', () => setPreset(90));
+        
+        // カスタム時間入力時の実行タイム更新
+        customTotalTimeInput.addEventListener('input', updateExecuteTimeDisplay);
+        timeGoalInput.addEventListener('input', updateExecuteTimeDisplay);
+        timeReviewInput.addEventListener('input', updateExecuteTimeDisplay);
+
+        // 設定確定ボタン
+        applySettingsBtn.addEventListener('click', initializeTimer);
+
+        // 開始/一時停止ボタン
+        startPauseBtn.addEventListener('click', toggleTimer);
+
+        // リセットボタン
+        resetBtn.addEventListener('click', resetTimer);
+
+        // 設定に戻るボタン
+        backToSettingsBtn.addEventListener('click', resetTimer);
+
+        // 初期ロード時の実行タイム表示
+        window.onload = () => {
+            updateExecuteTimeDisplay();
+        };
+
+    </script>
+</body>
+</html>
